@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>XO Rooms</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:system-ui,sans-serif;background:#14161f;color:#eef;display:flex;align-items:center;justify-content:center}
+.card{width:min(92vw,420px);padding:24px;text-align:center}
+h1{margin:0 0 20px;font-size:2rem;letter-spacing:2px}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:14px 18px;background:#5b6cff;color:#fff;cursor:pointer;width:100%;margin:6px 0}
+button.alt{background:#2a2e42}
+input{font:inherit;font-size:1.4rem;text-transform:uppercase;text-align:center;letter-spacing:6px;width:100%;padding:12px;border-radius:12px;border:2px solid #2a2e42;background:#1d2030;color:#fff;margin-top:10px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.code{font-size:2.2rem;letter-spacing:8px;font-weight:800;color:#ffd24d;cursor:pointer}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px auto;width:100%;max-width:360px}
+.cell{aspect-ratio:1;border-radius:14px;background:#1d2030;border:0;font-size:min(18vw,4.4rem);font-weight:800;padding:0;margin:0;color:#fff}
+.cell.X{color:#5bd1ff}.cell.O{color:#ff7a8a}.cell.win{background:#2f7a4d}
+.status{min-height:1.6em;font-size:1.15rem;margin:8px 0}.score{color:#99a;font-size:.95rem}
+.err{color:#ff7a8a;min-height:1.2em;margin-top:8px}.hide{display:none}
+</style></head><body><div class="card">
+<h1>XO</h1>
+<div id="lobby">
+ <button id="create">Host a room</button>
+ <div style="color:#99a;margin:10px 0">or join with a code</div>
+ <input id="codeIn" maxlength="4" placeholder="CODE" autocomplete="off">
+ <button id="join" class="alt">Join room</button>
+ <div class="err" id="err"></div>
+</div>
+<div id="game" class="hide">
+ <div>Room code (tap to copy)</div><div class="code" id="code"></div>
+ <div class="status" id="status"></div>
+ <div class="board" id="board"></div>
+ <div class="score" id="score"></div>
+ <button id="again" class="hide">Play again</button>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+let ws,you=null;
+function conn(first){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+  ws.onopen=first;
+  ws.onmessage=e=>{const m=JSON.parse(e.data);
+    if(m.type==='error'){$('err').textContent=m.msg;return}
+    if(m.type==='state')render(m)};
+  ws.onclose=()=>{if(you){$('status').textContent='Disconnected. Reload to start over.'}};
+}
+$('create').onclick=()=>conn(()=>ws.send(JSON.stringify({type:'create'})));
+$('join').onclick=()=>{const c=$('codeIn').value.trim();if(c.length<4){$('err').textContent='Enter the 4 letter code';return}
+  $('err').textContent='';conn(()=>ws.send(JSON.stringify({type:'join',code:c})))};
+$('again').onclick=()=>ws.send(JSON.stringify({type:'rematch'}));
+$('code').onclick=()=>navigator.clipboard&&navigator.clipboard.writeText($('code').textContent);
+const b=$('board');for(let i=0;i<9;i++){const c=document.createElement('button');c.className='cell';c.onclick=()=>ws.send(JSON.stringify({type:'move',i}));b.appendChild(c)}
+function render(m){
+  you=m.you;$('lobby').classList.add('hide');$('game').classList.remove('hide');$('code').textContent=m.code;
+  [...b.children].forEach((c,i)=>{c.textContent=m.board[i]||'';c.className='cell '+(m.board[i]||'')+(m.line&&m.line.includes(i)?' win':'')});
+  const over=m.winner||m.draw;let s;
+  if(!m.players[0]||!m.players[1])s='Waiting for opponent. Share the code.';
+  else if(m.winner)s=m.winner===you?'You win!':'You lose';
+  else if(m.draw)s='Draw';
+  else s=m.turn===you?'Your turn':"Opponent's turn";
+  $('status').textContent=s+' (you are '+you+')';
+  $('score').textContent='X '+m.scores.X+'  |  O '+m.scores.O+'  |  Draws '+m.scores.draws;
+  $('again').classList.toggle('hide',!over);
+}
+</script></body></html>
